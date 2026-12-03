@@ -1,0 +1,11 @@
+<resources>
+    <style name="Theme.RinKhata" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/app_bg</item>
+        <item name="android:statusBarColor">@color/app_bg</item>
+        <item name="android:navigationBarColor">@color/app_bg</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <color name="app_bg">#EEF3EE</color>
+    <color name="icon_bg">#166534</color>
+</resources>

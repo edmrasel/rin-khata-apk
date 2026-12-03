@@ -1,0 +1,72 @@
+name: Build Rin Khata APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # Zip upload korle auto unzip, ar folder upload korle ta-i use hobe
+      - name: Prepare project
+        run: |
+          if [ -f gradlew ]; then
+            echo "PROJECT_DIR=." >> $GITHUB_ENV
+          else
+            ZIP=$(ls *.zip | head -n 1)
+            mkdir -p _proj && unzip -q "$ZIP" -d _proj
+            echo "PROJECT_DIR=_proj" >> $GITHUB_ENV
+          fi
+
+      - name: Build APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/rin-khata-debug.apk"
+          echo "HAS_KEYSTORE=false" >> $GITHUB_ENV
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
+            ./gradlew assembleRelease bundleRelease --no-daemon
+            cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/rin-khata-release.apk"
+            cp app/build/outputs/bundle/release/app-release.aab "$GITHUB_WORKSPACE/rin-khata-release.aab"
+            echo "HAS_KEYSTORE=true" >> $GITHUB_ENV
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rin-khata-debug-apk
+          path: rin-khata-debug.apk
+
+      - name: Upload signed release files
+        if: ${{ env.HAS_KEYSTORE == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: rin-khata-signed-release
+          path: |
+            rin-khata-release.apk
+            rin-khata-release.aab
+
+      - name: Publish test APK release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          name: Rin Khata build ${{ github.run_number }}
+          files: rin-khata-debug.apk
